@@ -197,7 +197,7 @@ export const OnlineApp: React.FC = () => {
   const [showThemePicker, setShowThemePicker] = useState(false);
   const themeBtnRef = useRef<HTMLButtonElement>(null);
   const themePopRef = useRef<HTMLDivElement>(null);
-  const [themePopPos, setThemePopPos] = useState({ top: 0, right: 0 });
+  const [themePopPos, setThemePopPos] = useState({ top: 0, left: 0 });
   const [settings, setSettings] = useState<RaidSettings>({ ...DEFAULT_SETTINGS, theme: 'default' });
   const siteTheme: SiteTheme = normalizeTheme(settings.theme);
   const themeMeta = THEME_MAP[siteTheme];
@@ -219,7 +219,10 @@ export const OnlineApp: React.FC = () => {
   const toggleThemePicker = () => {
     if (!showThemePicker && themeBtnRef.current) {
       const rect = themeBtnRef.current.getBoundingClientRect();
-      setThemePopPos({ top: rect.bottom + 8, right: Math.max(12, window.innerWidth - rect.right) });
+      const popWidth = 240; // w-60
+      const centeredLeft = rect.left + rect.width / 2 - popWidth / 2;
+      const clampedLeft = Math.max(12, Math.min(window.innerWidth - popWidth - 12, centeredLeft));
+      setThemePopPos({ top: rect.bottom + 8, left: clampedLeft });
     }
     setShowThemePicker((v) => !v);
   };
@@ -458,28 +461,37 @@ export const OnlineApp: React.FC = () => {
                       {showThemePicker && (
                         <motion.div
                           ref={themePopRef}
-                          initial={{ opacity: 0, y: -6, scale: 0.96 }}
+                          initial={{ opacity: 0, y: -8, scale: 0.94 }}
                           animate={{ opacity: 1, y: 0, scale: 1 }}
-                          exit={{ opacity: 0, y: -6, scale: 0.96 }}
-                          transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                          style={{ position: 'fixed', top: themePopPos.top, right: themePopPos.right }}
+                          exit={{ opacity: 0, y: -6, scale: 0.95 }}
+                          transition={{ type: 'spring', stiffness: 420, damping: 28, mass: 0.7 }}
+                          style={{
+                            position: 'fixed',
+                            top: themePopPos.top,
+                            left: themePopPos.left,
+                            transformOrigin: 'top center',
+                            willChange: 'transform, opacity',
+                          }}
                           className="z-[300] w-60 rounded-2xl bg-[#0d1220]/95 backdrop-blur-xl border border-white/[0.1] p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.75)]"
                         >
                           <div className="px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500 border-b border-white/[0.06] mb-1">
                             Chọn chủ đề ngày lễ
                           </div>
-                          <div className="flex flex-col gap-0.5 max-h-80 overflow-y-auto scroll-soft">
-                            {SITE_THEMES.map((item) => {
+                          <div className="flex flex-col gap-0.5 max-h-[70vh] overflow-y-auto scroll-soft">
+                            {SITE_THEMES.map((item, idx) => {
                               const active = item.id === siteTheme;
                               return (
-                                <button
+                                <motion.button
                                   key={item.id}
                                   type="button"
+                                  initial={{ opacity: 0, y: -4 }}
+                                  animate={{ opacity: 1, y: 0 }}
+                                  transition={{ duration: 0.16, delay: idx * 0.025, ease: [0.22, 1, 0.36, 1] }}
                                   onClick={() => selectGlobalTheme(item.id)}
-                                  className={`flex items-center gap-2.5 w-full rounded-xl px-2.5 py-2 text-left transition-all ${
+                                  className={`flex items-center gap-2.5 w-full rounded-xl px-2.5 py-2 text-left transition-colors ${
                                     active
                                       ? 'bg-indigo-500/20 border border-indigo-400/35 text-white'
-                                      : 'border border-transparent text-slate-300 hover:bg-white/[0.06]'
+                                      : 'border border-transparent text-slate-300 hover:bg-white/[0.07]'
                                   }`}
                                 >
                                   <span className="text-base leading-none shrink-0 w-5 text-center">{item.emoji}</span>
@@ -488,7 +500,7 @@ export const OnlineApp: React.FC = () => {
                                     <p className="text-[10px] text-slate-500 leading-tight truncate">{item.shortDesc}</p>
                                   </div>
                                   {active && <span className="text-[10px] font-bold text-indigo-300 shrink-0">✓</span>}
-                                </button>
+                                </motion.button>
                               );
                             })}
                           </div>
