@@ -1,21 +1,23 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { Shield, LogOut, Camera, X, Plus, ChevronLeft, ChevronRight, ChevronDown, CalendarDays, Bell, Users, Pencil, Clock, Snowflake } from 'lucide-react';
+import { Shield, LogOut, Camera, X, Plus, ChevronLeft, ChevronRight, ChevronDown, CalendarDays, Bell, Users, Pencil, Clock, Snowflake, Sparkles } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import { useRaids } from '../hooks/useRaids';
 import { RaidView } from './raid/RaidView';
-import { AdminPanel } from './admin/AdminPanel';
 import { BannerHeader } from './BannerHeader';
 import { RaidList } from './raid/RaidList';
 import { CreateRaidModal } from './raid/CreateRaidModal';
 import { ProfileModal } from './ProfileModal';
 import { DateTimePicker } from './DateTimePicker';
 import { NoelDecor } from './NoelDecor';
-import { RaidSettings } from '../types';
+import { RaidSettings, SiteTheme } from '../types';
 import { Raid } from '../lib/supabase';
+import { SITE_THEMES, THEME_MAP, normalizeTheme } from '../data/themes';
+
+const AdminPanel = lazy(() => import('./admin/AdminPanel').then((m) => ({ default: m.AdminPanel })));
 
 const now = new Date();
 const todayDow = ['Chủ Nhật','Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy'][now.getDay()];
@@ -23,7 +25,7 @@ const todayD = String(now.getDate()).padStart(2, '0');
 const todayMo = String(now.getMonth() + 1).padStart(2, '0');
 
 const DEFAULT_SETTINGS: RaidSettings = {
-  title: "🚢Tàu Titanic『镇海潮生』",
+  title: "🪷 Tây Thiên Không Độ『西天不渡』",
   dateTime: `21:00 - ${todayDow} (${todayD}/${todayMo})`,
   bannerUrl: null,
   description: "Yêu cầu đồng đội có mặt đúng giờ, vào Discord để hoạt động nhóm được tốt hơn!",
@@ -189,11 +191,49 @@ export const OnlineApp: React.FC = () => {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [isScreenshotMode, setIsScreenshotMode] = useState(false);
-  const [noelMode, setNoelMode] = useState(true);
-  const [settings, setSettings] = useState<RaidSettings>(DEFAULT_SETTINGS);
+  const [reserveTrigger, setReserveTrigger] = useState(0);
+  const [hasReserveTeam, setHasReserveTeam] = useState(false);
+  const [addingReserve, setAddingReserve] = useState(false);
+  const [showThemePicker, setShowThemePicker] = useState(false);
+  const themeBtnRef = useRef<HTMLButtonElement>(null);
+  const themePopRef = useRef<HTMLDivElement>(null);
+  const [themePopPos, setThemePopPos] = useState({ top: 0, right: 0 });
+  const [settings, setSettings] = useState<RaidSettings>({ ...DEFAULT_SETTINGS, theme: 'default' });
+  const siteTheme: SiteTheme = normalizeTheme(settings.theme);
+  const themeMeta = THEME_MAP[siteTheme];
+
+  useEffect(() => {
+    if (!showThemePicker) return;
+    const onOutside = (e: MouseEvent) => {
+      if (
+        !themeBtnRef.current?.contains(e.target as Node) &&
+        !themePopRef.current?.contains(e.target as Node)
+      ) {
+        setShowThemePicker(false);
+      }
+    };
+    const t = setTimeout(() => document.addEventListener('mousedown', onOutside), 0);
+    return () => { clearTimeout(t); document.removeEventListener('mousedown', onOutside); };
+  }, [showThemePicker]);
+
+  const toggleThemePicker = () => {
+    if (!showThemePicker && themeBtnRef.current) {
+      const rect = themeBtnRef.current.getBoundingClientRect();
+      setThemePopPos({ top: rect.bottom + 8, right: Math.max(12, window.innerWidth - rect.right) });
+    }
+    setShowThemePicker((v) => !v);
+  };
 
   // ── Load settings từ DB + realtime ──
-  const applyDBSettings = useCallback((row: { title: string; description: string; banner_url: string | null; date_time_font_size?: number | null; desc_font_size?: number | null; slot_font_size?: number | null }) => {
+  const applyDBSettings = useCallback((row: {
+    title: string;
+    description: string;
+    banner_url: string | null;
+    date_time_font_size?: number | null;
+    desc_font_size?: number | null;
+    slot_font_size?: number | null;
+    theme?: string | null;
+  }) => {
     setSettings(prev => ({
       ...prev,
       title: row.title,
@@ -202,6 +242,7 @@ export const OnlineApp: React.FC = () => {
       dateTimeFontSize: row.date_time_font_size ?? 0,
       descFontSize: row.desc_font_size ?? 0,
       slotFontSize: row.slot_font_size ?? 0,
+      theme: normalizeTheme(row.theme),
     }));
   }, []);
 
@@ -214,7 +255,7 @@ export const OnlineApp: React.FC = () => {
     const ch = supabase
       .channel('raid-settings-rt')
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'raid_settings', filter: 'id=eq.1' },
-        (payload) => { if (payload.new) applyDBSettings(payload.new as { title: string; description: string; banner_url: string | null }); })
+        (payload) => { if (payload.new) applyDBSettings(payload.new as Parameters<typeof applyDBSettings>[0]); })
       .subscribe();
     return () => { supabase.removeChannel(ch); };
   }, [applyDBSettings]);
@@ -230,6 +271,18 @@ export const OnlineApp: React.FC = () => {
       date_time_font_size: next.dateTimeFontSize ?? 0,
       desc_font_size: next.descFontSize ?? 0,
       slot_font_size: next.slotFontSize ?? 0,
+      theme: next.theme ?? 'default',
+      updated_by: profile?.id ?? null,
+    }).eq('id', 1);
+  }, [isAdmin, profile?.id]);
+
+  // Admin chọn theme toàn guild (lưu DB → đồng bộ realtime)
+  const selectGlobalTheme = useCallback(async (nextTheme: SiteTheme) => {
+    setShowThemePicker(false);
+    if (!isAdmin) return;
+    setSettings(prev => ({ ...prev, theme: nextTheme }));
+    await supabase.from('raid_settings').update({
+      theme: nextTheme,
       updated_by: profile?.id ?? null,
     }).eq('id', 1);
   }, [isAdmin, profile?.id]);
@@ -289,14 +342,23 @@ export const OnlineApp: React.FC = () => {
     }`}>
       {/* Ambient background */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className={`absolute -top-40 left-1/4 h-[500px] w-[500px] rounded-full animate-soft-float transition-colors duration-700 ${noelMode ? 'bg-rose-600/8' : 'bg-indigo-600/10'}`} style={{ filter: 'blur(80px)' }} />
-        <div className={`absolute top-1/3 -right-24 h-[400px] w-[400px] rounded-full transition-colors duration-700 ${noelMode ? 'bg-emerald-500/7' : 'bg-violet-600/8'}`} style={{ animationDelay: '2.5s', filter: 'blur(70px)' }} />
-        <div className="absolute bottom-10 left-1/3 h-[350px] w-[350px] rounded-full bg-cyan-600/7" style={{ animationDelay: '5s', filter: 'blur(90px)' }} />
+        <div
+          className={`absolute -top-40 left-1/4 h-[500px] w-[500px] rounded-full animate-soft-float transition-colors duration-700 ${themeMeta.orb1}`}
+          style={{ filter: 'blur(80px)' }}
+        />
+        <div
+          className={`absolute top-1/3 -right-24 h-[400px] w-[400px] rounded-full transition-colors duration-700 ${themeMeta.orb2}`}
+          style={{ animationDelay: '2.5s', filter: 'blur(70px)' }}
+        />
+        <div
+          className={`absolute bottom-10 left-1/3 h-[350px] w-[350px] rounded-full transition-colors duration-700 ${themeMeta.orb3}`}
+          style={{ animationDelay: '5s', filter: 'blur(90px)' }}
+        />
         <div className="absolute inset-0 opacity-[0.018]" style={{ backgroundImage: `linear-gradient(rgb(129 140 248) 1px, transparent 1px), linear-gradient(90deg, rgb(129 140 248) 1px, transparent 1px)`, backgroundSize: '60px 60px' }} />
       </div>
 
-      {/* Noel snowfall & twinkling fairy lights (ẩn khi chụp ảnh) */}
-      <NoelDecor enabled={noelMode && !isScreenshotMode} />
+      {/* Seasonal snowfall / blossom petals (synced via DB, ẩn khi chụp ảnh) */}
+      <NoelDecor theme={siteTheme} enabled={!isScreenshotMode} />
 
       {/* Screenshot exit */}
       <AnimatePresence>
@@ -318,32 +380,134 @@ export const OnlineApp: React.FC = () => {
           <motion.header
             initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
-            className="flex items-center justify-between pb-4 border-b border-white/[0.06]"
+            className="relative flex items-center justify-between pb-4"
           >
-            <div className="flex items-center gap-2.5">
-              <motion.img src="/icon.png" alt="icon" className="h-10 w-10 object-contain"
-                animate={{ rotate: [0, -8, 8, -5, 5, 0] }}
-                transition={{ duration: 3, repeat: Infinity, repeatDelay: 4, ease: 'easeInOut' }}
-                style={{ filter: 'drop-shadow(0 0 8px rgba(129,140,248,0.5))' }}
-              />
-              <h1 className="text-base font-bold text-slate-100">🚢Tàu Titanic『镇海潮生』</h1>
+            {/* Subtle glowing bottom divider */}
+            <div
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-px"
+              style={{
+                background:
+                  'linear-gradient(90deg, transparent, rgba(251,191,36,0.28) 20%, rgba(129,140,248,0.32) 55%, rgba(255,255,255,0.08) 85%, transparent)',
+              }}
+            />
+
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="relative shrink-0">
+                <motion.img src="/icon.png" alt="icon" className="h-10 w-10 object-contain"
+                  animate={{ rotate: [0, -8, 8, -5, 5, 0] }}
+                  transition={{ duration: 3, repeat: Infinity, repeatDelay: 4, ease: 'easeInOut' }}
+                  style={{ filter: 'drop-shadow(0 0 10px rgba(251,191,36,0.42))' }}
+                />
+              </div>
+              <div className="flex flex-col min-w-0">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="text-base leading-none shrink-0 drop-shadow-[0_0_8px_rgba(244,114,182,0.55)]" aria-hidden="true">🪷</span>
+                  <h1 className="text-sm sm:text-base font-extrabold tracking-tight text-slate-100 truncate">
+                    Tây Thiên Không Độ
+                    <span
+                      className="ml-1 font-bold"
+                      style={{
+                        fontFamily: "'Noto Serif SC', serif",
+                        background: 'linear-gradient(90deg, #fde68a, #f9a8d4, #c4b5fd)',
+                        WebkitBackgroundClip: 'text',
+                        WebkitTextFillColor: 'transparent',
+                        backgroundClip: 'text',
+                      }}
+                    >
+                      『西天不渡』
+                    </span>
+                  </h1>
+                </div>
+                <span className="hidden sm:block text-[10px] font-medium tracking-wider uppercase text-slate-500 pl-[22px] leading-tight mt-0.5">
+                  Lịch Raid &amp; Xếp Đội Hình
+                </span>
+              </div>
             </div>
             <div className="flex items-center gap-2">
-              {/* Toggle hiệu ứng Noel */}
-              <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.94 }}
-                type="button"
-                onClick={() => setNoelMode((v) => !v)}
-                title={noelMode ? 'Tắt không khí Noel' : 'Bật không khí Noel'}
-                className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all ${
-                  noelMode
-                    ? 'bg-sky-500/15 border-sky-400/30 text-sky-200 shadow-[0_0_14px_rgba(56,189,248,0.22)]'
-                    : 'bg-white/[0.04] border-white/[0.07] text-slate-500 hover:text-slate-300'
-                }`}
-              >
-                <Snowflake size={14} className={noelMode ? 'animate-spin-slow' : ''} />
-              </motion.button>
+              {/* Theme toàn guild: Admin bấm mở bảng chọn chủ đề (dark tooltip + popover) */}
+              {isAdmin ? (
+                <div className="relative group">
+                  <motion.button
+                    ref={themeBtnRef}
+                    whileHover={{ scale: 1.04 }}
+                    whileTap={{ scale: 0.95 }}
+                    type="button"
+                    onClick={toggleThemePicker}
+                    className={`flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-semibold transition-all ${themeMeta.btnClass}`}
+                  >
+                    {siteTheme === 'noel' ? (
+                      <Snowflake size={13} className="animate-spin-slow" />
+                    ) : siteTheme === 'default' ? (
+                      <Sparkles size={13} />
+                    ) : (
+                      <span className="text-xs leading-none">{themeMeta.emoji}</span>
+                    )}
+                    <span className="hidden md:inline">{themeMeta.label}</span>
+                    <ChevronDown size={11} className={`opacity-70 transition-transform duration-200 ${showThemePicker ? 'rotate-180' : ''}`} />
+                  </motion.button>
+
+                  {/* Custom dark tooltip (ẩn khi đang mở popover) */}
+                  {!showThemePicker && (
+                    <span className="pointer-events-none absolute top-full left-1/2 -translate-x-1/2 mt-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium text-slate-200 bg-[#111726]/95 border border-white/[0.1] whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 shadow-xl z-[220] backdrop-blur-md">
+                      Chủ đề toàn web: <span className="text-indigo-300 font-semibold">{themeMeta.label}</span>
+                    </span>
+                  )}
+
+                  {createPortal(
+                    <AnimatePresence>
+                      {showThemePicker && (
+                        <motion.div
+                          ref={themePopRef}
+                          initial={{ opacity: 0, y: -6, scale: 0.96 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                          transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                          style={{ position: 'fixed', top: themePopPos.top, right: themePopPos.right }}
+                          className="z-[300] w-60 rounded-2xl bg-[#0d1220]/95 backdrop-blur-xl border border-white/[0.1] p-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.75)]"
+                        >
+                          <div className="px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500 border-b border-white/[0.06] mb-1">
+                            Chọn chủ đề ngày lễ
+                          </div>
+                          <div className="flex flex-col gap-0.5 max-h-80 overflow-y-auto scroll-soft">
+                            {SITE_THEMES.map((item) => {
+                              const active = item.id === siteTheme;
+                              return (
+                                <button
+                                  key={item.id}
+                                  type="button"
+                                  onClick={() => selectGlobalTheme(item.id)}
+                                  className={`flex items-center gap-2.5 w-full rounded-xl px-2.5 py-2 text-left transition-all ${
+                                    active
+                                      ? 'bg-indigo-500/20 border border-indigo-400/35 text-white'
+                                      : 'border border-transparent text-slate-300 hover:bg-white/[0.06]'
+                                  }`}
+                                >
+                                  <span className="text-base leading-none shrink-0 w-5 text-center">{item.emoji}</span>
+                                  <div className="min-w-0 flex-1">
+                                    <p className="text-xs font-bold leading-tight truncate">{item.label}</p>
+                                    <p className="text-[10px] text-slate-500 leading-tight truncate">{item.shortDesc}</p>
+                                  </div>
+                                  {active && <span className="text-[10px] font-bold text-indigo-300 shrink-0">✓</span>}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>,
+                    document.body
+                  )}
+                </div>
+              ) : siteTheme !== 'default' ? (
+                <div className="relative group">
+                  <div className={`flex h-8 items-center gap-1 rounded-xl border px-2 text-[11px] font-medium ${themeMeta.btnClass}`}>
+                    {siteTheme === 'noel' ? <Snowflake size={12} className="animate-spin-slow" /> : <span>{themeMeta.emoji}</span>}
+                  </div>
+                  <span className="pointer-events-none absolute top-full left-1/2 -translate-x-1/2 mt-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium text-slate-200 bg-[#111726]/95 border border-white/[0.1] whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 shadow-xl z-[220] backdrop-blur-md">
+                    Chủ đề: {themeMeta.label}
+                  </span>
+                </div>
+              ) : null}
               {/* World Clock */}
               <WorldClock />
               <motion.button
@@ -445,12 +609,15 @@ export const OnlineApp: React.FC = () => {
               raids={raids}
               selectedIndex={selectedIndex}
               isAdmin={isAdmin}
+              hasReserveTeam={hasReserveTeam}
+              addingReserve={addingReserve}
               onPrev={goPrev}
               onNext={goNext}
               onOpenPicker={() => setShowRaidPicker(true)}
               onOpenCreate={() => setShowCreateModal(true)}
               onToggleCancel={handleToggleCancel}
               onScreenshot={() => setIsScreenshotMode(true)}
+              onAddReserve={() => setReserveTrigger((n) => n + 1)}
             />
           </motion.div>
         )}
@@ -463,7 +630,17 @@ export const OnlineApp: React.FC = () => {
           <AnimatePresence mode="sync">
             {selectedRaid ? (
               <motion.div key={selectedRaid.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
-                <RaidView raid={selectedRaid} isScreenshotMode={isScreenshotMode} settings={settings} noelMode={noelMode} />
+                <RaidView
+                  raid={selectedRaid}
+                  isScreenshotMode={isScreenshotMode}
+                  settings={settings}
+                  theme={siteTheme}
+                  addReserveSignal={reserveTrigger}
+                  onReserveStateChange={(has, adding) => {
+                    setHasReserveTeam(has);
+                    setAddingReserve(adding);
+                  }}
+                />
               </motion.div>
             ) : (
               <motion.div key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }}
@@ -500,8 +677,14 @@ export const OnlineApp: React.FC = () => {
         </footer>
       )}
 
-      {/* Admin panel */}
-      <AnimatePresence>{showAdmin && <AdminPanel onClose={() => setShowAdmin(false)} />}</AnimatePresence>
+      {/* Admin panel (lazy loaded) */}
+      <AnimatePresence>
+        {showAdmin && (
+          <Suspense fallback={null}>
+            <AdminPanel onClose={() => setShowAdmin(false)} />
+          </Suspense>
+        )}
+      </AnimatePresence>
 
       {/* Raid picker modal */}
       <AnimatePresence>
@@ -541,15 +724,22 @@ interface RaidNavBarProps {
   raids: Raid[];
   selectedIndex: number;
   isAdmin: boolean;
+  hasReserveTeam: boolean;
+  addingReserve: boolean;
   onPrev: () => void;
   onNext: () => void;
   onOpenPicker: () => void;
   onOpenCreate: () => void;
   onToggleCancel: () => void;
   onScreenshot: () => void;
+  onAddReserve: () => void;
 }
 
-const RaidNavBar: React.FC<RaidNavBarProps> = ({ selectedRaid, raids, selectedIndex, isAdmin, onPrev, onNext, onOpenPicker, onOpenCreate, onToggleCancel, onScreenshot }) => {
+const RaidNavBar: React.FC<RaidNavBarProps> = ({
+  selectedRaid, raids, selectedIndex, isAdmin,
+  hasReserveTeam, addingReserve,
+  onPrev, onNext, onOpenPicker, onOpenCreate, onToggleCancel, onScreenshot, onAddReserve,
+}) => {
   const isCancelled = selectedRaid?.status === 'cancelled';
   const [now, setNow] = useState(() => new Date());
 
@@ -596,20 +786,30 @@ const RaidNavBar: React.FC<RaidNavBarProps> = ({ selectedRaid, raids, selectedIn
         className="flex items-center gap-2.5 min-w-0 text-left group hover:opacity-80 transition-opacity">
         <CalendarDays size={14} className="text-slate-500 shrink-0" />
         {selectedRaid ? (
-          <div className="min-w-0 flex flex-col">
+          <div className="min-w-0 flex flex-col gap-0.5">
             <div className="flex items-center gap-1.5">
-              <p className="text-sm font-semibold text-slate-200 truncate leading-tight">{selectedRaid.title} • {selectedRaid.raid_time}</p>
+              <p className="text-sm font-semibold text-slate-200 truncate leading-tight">
+                {selectedRaid.title}
+                <span className="text-slate-400 font-medium"> • {selectedRaid.raid_time}</span>
+              </p>
               {isCancelled
                 ? <span className="text-[9px] font-bold text-rose-300 bg-rose-500/15 border border-rose-500/25 rounded-full px-1.5 py-0.5 shrink-0">NGHỈ</span>
                 : <span className="text-[9px] font-bold text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 rounded-full px-1.5 py-0.5 shrink-0">MỞ</span>
               }
               <ChevronDown size={12} className="text-slate-500 shrink-0 group-hover:text-slate-300 transition-colors" />
             </div>
-            <p className="text-xs text-slate-400/80 leading-tight">
-              {raidDateLabel} • {selectedRaid.raid_time}
-              {countdown && <span className="ml-1.5 inline-flex items-center text-[10px] font-semibold text-amber-300 bg-amber-500/15 border border-amber-500/25 rounded-full px-1.5 py-0.5">⏱ {countdown}</span>}
-              {!countdown && !isCancelled && <span className="ml-1.5 inline-flex items-center text-[10px] font-semibold text-amber-300/80 bg-amber-500/10 border border-amber-500/20 rounded-full px-1.5 py-0.5">⚔ Đang diễn ra</span>}
-              <span className="text-indigo-400/70"> — bấm để xem lịch raid</span>
+            <p className="text-xs text-slate-400/80 leading-tight flex items-center gap-1.5 flex-wrap">
+              {countdown && (
+                <span className="inline-flex items-center text-[10px] font-semibold text-amber-300 bg-amber-500/15 border border-amber-500/25 rounded-full px-1.5 py-0.5">
+                  ⏱ {countdown}
+                </span>
+              )}
+              {!countdown && !isCancelled && (
+                <span className="inline-flex items-center text-[10px] font-semibold text-amber-300/80 bg-amber-500/10 border border-amber-500/20 rounded-full px-1.5 py-0.5">
+                  ⚔ Đang diễn ra
+                </span>
+              )}
+              <span className="text-indigo-400/75 text-[11px]">Bấm để xem lịch raid</span>
             </p>
           </div>
         ) : (
@@ -658,6 +858,19 @@ const RaidNavBar: React.FC<RaidNavBarProps> = ({ selectedRaid, raids, selectedIn
           </button>
         );
       })()}
+
+      {/* Thêm Lốp (Dự bị) — chỉ admin khi raid chưa có bảng Lốp */}
+      {isAdmin && selectedRaid && !hasReserveTeam && (
+        <button type="button" onClick={onAddReserve} disabled={addingReserve}
+          className="shrink-0 flex items-center gap-1.5 rounded-xl bg-amber-500/12 border border-amber-500/30 px-3 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-500/20 hover:text-amber-200 transition-all disabled:opacity-50">
+          {addingReserve ? (
+            <span className="h-3 w-3 rounded-full border border-amber-300/30 border-t-amber-300 animate-spin" />
+          ) : (
+            <Plus size={13} />
+          )}
+          <span className="hidden sm:inline">Thêm Lốp</span>
+        </button>
+      )}
 
       {/* Thêm lịch — chỉ admin */}
       {isAdmin && (

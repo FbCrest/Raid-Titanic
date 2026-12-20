@@ -1,12 +1,18 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import { AuthPage } from './components/auth/AuthPage';
 import { PendingPage } from './components/auth/PendingPage';
 import { RejectedPage } from './components/auth/RejectedPage';
 import { OnlineApp } from './components/OnlineApp';
-import { AvailabilityPage } from './pages/AvailabilityPage';
-import { MembersPage } from './pages/MembersPage';
 import { ChatBubble } from './components/ChatBubble';
+
+const AvailabilityPage = lazy(() =>
+  import('./pages/AvailabilityPage').then((m) => ({ default: m.AvailabilityPage }))
+);
+const MembersPage = lazy(() =>
+  import('./pages/MembersPage').then((m) => ({ default: m.MembersPage }))
+);
 
 function SetupPage() {
   return (
@@ -57,12 +63,14 @@ function ProtectedRoutes() {
 
   return (
     <>
-      <Routes>
-        <Route path="/" element={<OnlineApp />} />
-        <Route path="/bao-ban" element={<AvailabilityPage />} />
-        <Route path="/thanh-vien" element={<MembersPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <Suspense fallback={<Spinner />}>
+        <Routes>
+          <Route path="/" element={<OnlineApp />} />
+          <Route path="/bao-ban" element={<AvailabilityPage />} />
+          <Route path="/thanh-vien" element={<MembersPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
       <ChatBubble />
     </>
   );

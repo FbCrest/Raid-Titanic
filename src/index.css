@@ -351,7 +351,46 @@ body {
   transform-origin: center;
 }
 
-/* Subtle frosted snow cap along top of team cards */
+/* ── Tet / Spring Blossom Atmosphere ── */
+@keyframes petal-fall {
+  0% {
+    transform: translate3d(0, -24px, 0) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: var(--petal-opacity, 0.72);
+  }
+  90% {
+    opacity: var(--petal-opacity, 0.72);
+  }
+  100% {
+    transform: translate3d(var(--petal-drift, 45px), 104vh, 0) rotate(360deg);
+    opacity: 0;
+  }
+}
+
+.tet-petal {
+  position: fixed;
+  top: -16px;
+  border-radius: 65% 35% 60% 40% / 60% 40% 60% 40%;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: petal-fall var(--petal-duration, 13s) linear var(--petal-delay, 0s) infinite;
+}
+
+.tet-gold-cap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  pointer-events: none;
+  z-index: 3;
+  background: linear-gradient(90deg, transparent, rgba(251, 191, 36, 0.55), rgba(244, 63, 94, 0.45), rgba(251, 191, 36, 0.55), transparent);
+  opacity: 0.85;
+}
+
+/* ── Subtle frosted snow cap along top of team cards ── */
 .noel-snow-cap {
   position: absolute;
   top: 0;

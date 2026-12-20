@@ -7,12 +7,16 @@ const ROLE_LABEL: Record<Profile['role'], string> = {
   pending: 'Chờ duyệt',
   member: 'Thành viên',
   admin: 'Admin',
+  superadmin: 'Super Admin',
+  rejected: 'Đã từ chối',
 };
 
 const ROLE_STYLE: Record<Profile['role'], string> = {
   pending: 'text-amber-300 bg-amber-500/10 border-amber-500/20',
   member: 'text-emerald-300 bg-emerald-500/10 border-emerald-500/20',
   admin: 'text-indigo-300 bg-indigo-500/10 border-indigo-500/20',
+  superadmin: 'text-yellow-300 bg-yellow-500/15 border-yellow-500/25',
+  rejected: 'text-rose-300 bg-rose-500/10 border-rose-500/20',
 };
 
 export const MemberManager: React.FC = () => {

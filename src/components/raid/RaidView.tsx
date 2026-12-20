@@ -6,18 +6,36 @@ import { useRaidSlots } from '../../hooks/useRaidSlots';
 import { useAuth } from '../../context/AuthContext';
 import { getClassById } from '../../data/classes';
 import { ClassSelector } from '../ClassSelector';
-import { RaidSettings } from '../../types';
+import { RaidSettings, SiteTheme } from '../../types';
+import { TEAM_STYLES, TeamNumber } from '../../data/teamStyles';
+import { THEME_MAP } from '../../data/themes';
 
 interface RaidViewProps {
   raid: Raid;
   isScreenshotMode?: boolean;
   settings?: RaidSettings;
-  noelMode?: boolean;
+  theme?: SiteTheme;
+  addReserveSignal?: number;
+  onReserveStateChange?: (hasReserve: boolean, adding: boolean) => void;
 }
 
-const DOW_FULL = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+// Deterministic burst particles for 12/12 full roster celebration
+const CELEBRATION_PARTICLES = Array.from({ length: 16 }, (_, i) => {
+  const angle = (i / 16) * Math.PI * 2;
+  const dist = 60 + (i % 3) * 28;
+  return {
+    id: i,
+    x: Math.cos(angle) * dist,
+    y: Math.sin(angle) * dist - 18,
+    delay: (i % 4) * 0.04,
+    size: i % 2 === 0 ? 11 : 9,
+  };
+});
 
-export const RaidView: React.FC<RaidViewProps> = ({ raid, isScreenshotMode = false, settings, noelMode = false }) => {
+export const RaidView: React.FC<RaidViewProps> = ({
+  raid, isScreenshotMode = false, settings, theme = 'default',
+  addReserveSignal = 0, onReserveStateChange,
+}) => {
   const {
     slots, loading,
     registerSlot, unregisterSlot, adminUpdateSlot, adminClearSlot,
@@ -30,6 +48,13 @@ export const RaidView: React.FC<RaidViewProps> = ({ raid, isScreenshotMode = fal
   const [dragOverSlotId, setDragOverSlotId] = useState<string | null>(null);
 
   const canDrag = !isScreenshotMode && isAdmin;
+
+  // Touch drag refs (for mobile/tablet Admin)
+  const containerRef = useRef<HTMLDivElement>(null);
+  const touchDragIdRef = useRef<string | null>(null);
+  const touchOverIdRef = useRef<string | null>(null);
+  const swapSlotsRef = useRef(swapSlots);
+  swapSlotsRef.current = swapSlots;
 
   const handleDragStart = (e: React.DragEvent, slotId: string) => {
     if (!canDrag) return;
@@ -61,11 +86,77 @@ export const RaidView: React.FC<RaidViewProps> = ({ raid, isScreenshotMode = fal
     }
   };
 
+  const handleTouchStart = (slotId: string) => {
+    if (!canDrag) return;
+    touchDragIdRef.current = slotId;
+    touchOverIdRef.current = null;
+    setDraggedSlotId(slotId);
+  };
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || !canDrag) return;
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!touchDragIdRef.current) return;
+      e.preventDefault();
+      const touch = e.touches[0];
+      const hit = document.elementFromPoint(touch.clientX, touch.clientY);
+      const slotEl = hit?.closest('[data-slot-id]') as HTMLElement | null;
+      const targetId = slotEl?.dataset.slotId ?? null;
+      if (targetId && targetId !== touchDragIdRef.current) {
+        if (touchOverIdRef.current !== targetId) {
+          touchOverIdRef.current = targetId;
+          setDragOverSlotId(targetId);
+        }
+      } else {
+        touchOverIdRef.current = null;
+        setDragOverSlotId(null);
+      }
+    };
+
+    const onTouchEnd = () => {
+      if (!touchDragIdRef.current) return;
+      const src = touchDragIdRef.current;
+      const dst = touchOverIdRef.current;
+      touchDragIdRef.current = null;
+      touchOverIdRef.current = null;
+      setDraggedSlotId(null);
+      setDragOverSlotId(null);
+      if (dst && dst !== src) {
+        swapSlotsRef.current(src, dst);
+      }
+    };
+
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
+    el.addEventListener('touchend', onTouchEnd);
+    el.addEventListener('touchcancel', onTouchEnd);
+    return () => {
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('touchend', onTouchEnd);
+      el.removeEventListener('touchcancel', onTouchEnd);
+    };
+  }, [canDrag]);
+
   const team1 = slots.filter((s) => s.team_group === 1).sort((a, b) => a.slot_order - b.slot_order);
   const team2 = slots.filter((s) => s.team_group === 2).sort((a, b) => a.slot_order - b.slot_order);
   const team3 = slots.filter((s) => s.team_group === 3).sort((a, b) => a.slot_order - b.slot_order);
   const hasFilledReserve = team3.some((s) => s.member_name.trim() || s.class_id);
   const showReservePanel = isScreenshotMode ? hasFilledReserve : team3.length > 0;
+
+  const team1Filled = team1.filter((s) => s.member_name.trim()).length;
+  const team2Filled = team2.filter((s) => s.member_name.trim()).length;
+  const mainFull = team1.length > 0 && team2.length > 0 && team1Filled === team1.length && team2Filled === team2.length;
+
+  // One-shot particle burst when roster transitions to 12/12
+  const prevMainFullRef = useRef(mainFull);
+  const [celebrateKey, setCelebrateKey] = useState(0);
+  useEffect(() => {
+    if (mainFull && !prevMainFullRef.current) {
+      setCelebrateKey((k) => k + 1);
+    }
+    prevMainFullRef.current = mainFull;
+  }, [mainFull]);
 
   const slotFontSize = 1.125 + (settings?.slotFontSize ?? 0); // base = text-lg = 1.125rem
 
@@ -88,8 +179,51 @@ export const RaidView: React.FC<RaidViewProps> = ({ raid, isScreenshotMode = fal
     }
   };
 
+  // Report reserve panel state up to RaidNavBar
+  useEffect(() => {
+    onReserveStateChange?.(team3.length > 0, addingReserve);
+  }, [team3.length, addingReserve, onReserveStateChange]);
+
+  // Trigger adding reserve team when user clicks "+ Thêm Lốp" in RaidNavBar
+  const lastReserveSignalRef = useRef(addReserveSignal);
+  useEffect(() => {
+    if (addReserveSignal > lastReserveSignalRef.current) {
+      lastReserveSignalRef.current = addReserveSignal;
+      if (isAdmin && team3.length === 0 && !addingReserve) {
+        handleAddReserve();
+      }
+    }
+  }, [addReserveSignal]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
-    <div className="flex flex-col gap-3">
+    <div ref={containerRef} className="relative flex flex-col gap-3">
+      {/* One-shot celebration burst when 12/12 */}
+      <AnimatePresence>
+        {celebrateKey > 0 && mainFull && (
+          <motion.div
+            key={celebrateKey}
+            initial={{ opacity: 1 }}
+            animate={{ opacity: 0 }}
+            transition={{ duration: 1.4, delay: 0.2 }}
+            className="pointer-events-none absolute left-1/2 top-4 z-50 -translate-x-1/2"
+            aria-hidden="true"
+          >
+            {CELEBRATION_PARTICLES.map((p) => (
+              <motion.span
+                key={p.id}
+                initial={{ x: 0, y: 0, scale: 0.4, opacity: 1 }}
+                animate={{ x: p.x, y: p.y, scale: 1.15, opacity: 0 }}
+                transition={{ duration: 0.95, delay: p.delay, ease: [0.22, 1, 0.36, 1] }}
+                className="absolute leading-none select-none"
+                style={{ fontSize: p.size }}
+              >
+                {THEME_MAP[theme].celebrationEmoji[p.id % 2]}
+              </motion.span>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <AnimatePresence mode="wait">
         {loading ? (
           <motion.div
@@ -111,24 +245,25 @@ export const RaidView: React.FC<RaidViewProps> = ({ raid, isScreenshotMode = fal
             transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
             className="flex flex-col gap-2.5 md:gap-3"
           >
-            {/* Thanh nút phía trên các bảng: Thêm Lốp (chỉ Admin khi chưa mở bảng Lốp) */}
-            {!isScreenshotMode && isAdmin && team3.length === 0 && (
-              <div className="flex flex-col items-end gap-1">
-                <button
-                  type="button"
-                  onClick={handleAddReserve}
-                  disabled={addingReserve}
-                  className="group inline-flex items-center gap-1.5 rounded-full border border-dashed border-amber-500/35 bg-amber-500/[0.06] px-3.5 py-1.5 text-xs font-semibold text-amber-300 transition-all hover:border-amber-400/60 hover:bg-amber-500/15 hover:text-amber-200 disabled:opacity-50"
-                >
-                  {addingReserve ? (
-                    <span className="h-3 w-3 rounded-full border border-amber-300/30 border-t-amber-300 animate-spin" />
-                  ) : (
-                    <Plus size={13} className="transition-transform group-hover:rotate-90" />
+            {/* Thanh trên các bảng: badge 12/12 hoặc thông báo lỗi nếu có */}
+            {(mainFull || reserveError) && (
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <AnimatePresence>
+                  {mainFull && (
+                    <motion.div
+                      initial={{ opacity: 0, scale: 0.9, y: -4 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.9 }}
+                      transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-200 shadow-[0_0_20px_rgba(16,185,129,0.22)]"
+                    >
+                      <span>✨</span>
+                      <span>Đủ đội hình {team1Filled + team2Filled}/{team1.length + team2.length}</span>
+                    </motion.div>
                   )}
-                  <span>Thêm Lốp (Dự bị)</span>
-                </button>
+                </AnimatePresence>
                 {reserveError && (
-                  <p className="text-[11px] text-rose-300/90 text-right">{reserveError}</p>
+                  <p className="text-[11px] text-rose-300/90 text-right ml-auto">{reserveError}</p>
                 )}
               </div>
             )}
@@ -143,13 +278,13 @@ export const RaidView: React.FC<RaidViewProps> = ({ raid, isScreenshotMode = fal
                   ? 'grid-cols-2 gap-1'
                   : 'grid-cols-1 md:grid-cols-2 gap-3 md:gap-4'
             }`}>
-              <TeamPanel teamNumber={1} slots={team1} raid={raid} profile={profile} isAdmin={isAdmin} isScreenshotMode={isScreenshotMode} slotFontSize={slotFontSize} noelMode={noelMode}
+              <TeamPanel teamNumber={1} slots={team1} raid={raid} profile={profile} isAdmin={isAdmin} isScreenshotMode={isScreenshotMode} slotFontSize={slotFontSize} theme={theme}
                 draggedSlotId={draggedSlotId} dragOverSlotId={dragOverSlotId} canDrag={canDrag}
-                onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd} onDrop={handleDrop}
+                onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd} onDrop={handleDrop} onTouchStart={handleTouchStart}
                 onRegister={registerSlot} onUnregister={unregisterSlot} onAdminUpdate={adminUpdateSlot} onAdminClear={adminClearSlot} />
-              <TeamPanel teamNumber={2} slots={team2} raid={raid} profile={profile} isAdmin={isAdmin} isScreenshotMode={isScreenshotMode} slotFontSize={slotFontSize} noelMode={noelMode}
+              <TeamPanel teamNumber={2} slots={team2} raid={raid} profile={profile} isAdmin={isAdmin} isScreenshotMode={isScreenshotMode} slotFontSize={slotFontSize} theme={theme}
                 draggedSlotId={draggedSlotId} dragOverSlotId={dragOverSlotId} canDrag={canDrag}
-                onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd} onDrop={handleDrop}
+                onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd} onDrop={handleDrop} onTouchStart={handleTouchStart}
                 onRegister={registerSlot} onUnregister={unregisterSlot} onAdminUpdate={adminUpdateSlot} onAdminClear={adminClearSlot} />
               <AnimatePresence>
                 {showReservePanel && (
@@ -169,7 +304,7 @@ export const RaidView: React.FC<RaidViewProps> = ({ raid, isScreenshotMode = fal
                       isAdmin={isAdmin}
                       isScreenshotMode={isScreenshotMode}
                       slotFontSize={slotFontSize}
-                      noelMode={noelMode}
+                      theme={theme}
                       draggedSlotId={draggedSlotId}
                       dragOverSlotId={dragOverSlotId}
                       canDrag={canDrag}
@@ -177,6 +312,7 @@ export const RaidView: React.FC<RaidViewProps> = ({ raid, isScreenshotMode = fal
                       onDragOver={handleDragOver}
                       onDragEnd={handleDragEnd}
                       onDrop={handleDrop}
+                      onTouchStart={handleTouchStart}
                       onRegister={registerSlot}
                       onUnregister={unregisterSlot}
                       onAdminUpdate={adminUpdateSlot}
@@ -197,14 +333,14 @@ export const RaidView: React.FC<RaidViewProps> = ({ raid, isScreenshotMode = fal
 // ── Team Panel ────────────────────────────────────────────────────────────────
 
 interface TeamPanelProps {
-  teamNumber: 1 | 2 | 3;
+  teamNumber: TeamNumber;
   slots: RaidSlot[];
   raid: Raid;
   profile: ReturnType<typeof useAuth>['profile'];
   isAdmin: boolean;
   isScreenshotMode?: boolean;
   slotFontSize?: number;
-  noelMode?: boolean;
+  theme?: SiteTheme;
   onRegister: (slotId: string, name: string, classId: string, userId: string) => Promise<any>;
   onUnregister: (slotId: string, userId: string) => Promise<any>;
   onAdminUpdate: (slotId: string, updates: Partial<Pick<RaidSlot, 'member_name' | 'class_id' | 'registered_by'>>) => Promise<any>;
@@ -217,58 +353,8 @@ interface TeamPanelProps {
   onDragOver: (e: React.DragEvent, slotId: string) => void;
   onDragEnd: () => void;
   onDrop: (e: React.DragEvent, targetSlotId: string) => void;
+  onTouchStart: (slotId: string) => void;
 }
-
-const TEAM_STYLES = {
-  1: {
-    label: 'Đội 1',
-    dot: 'bg-rose-400',
-    dotGlow: 'shadow-[0_0_10px_rgba(251,113,133,0.9),0_0_22px_rgba(251,113,133,0.45)]',
-    header: 'bg-gradient-to-r from-rose-500/12 via-rose-500/5 to-transparent border-rose-500/15',
-    divider: 'bg-gradient-to-r from-rose-400/45 via-rose-400/15 to-transparent',
-    accent: 'text-rose-300',
-    badge: 'border-rose-500/25 text-rose-300 bg-rose-500/8',
-    badgeFull: 'border-rose-400/50 text-rose-200 bg-rose-500/20 shadow-[0_0_16px_rgba(244,63,94,0.28)]',
-    tickFilled: 'bg-gradient-to-r from-rose-500 to-rose-400 shadow-[0_0_8px_rgba(244,63,94,0.6)]',
-    spotlight: 'rgba(244, 63, 94, 0.09)',
-    emptyHoverClass: 'slot-empty-1',
-    slotNumHover: 'group-hover:text-rose-300/70',
-    cardClass: 'card-team-1',
-    cardFullClass: 'card-team-1-full',
-  },
-  2: {
-    label: 'Đội 2',
-    dot: 'bg-sky-400',
-    dotGlow: 'shadow-[0_0_10px_rgba(56,189,248,0.9),0_0_22px_rgba(56,189,248,0.45)]',
-    header: 'bg-gradient-to-r from-sky-500/12 via-sky-500/5 to-transparent border-sky-500/15',
-    divider: 'bg-gradient-to-r from-sky-400/45 via-sky-400/15 to-transparent',
-    accent: 'text-sky-300',
-    badge: 'border-sky-500/25 text-sky-300 bg-sky-500/8',
-    badgeFull: 'border-sky-400/50 text-sky-200 bg-sky-500/20 shadow-[0_0_16px_rgba(56,189,248,0.28)]',
-    tickFilled: 'bg-gradient-to-r from-sky-500 to-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.6)]',
-    spotlight: 'rgba(56, 189, 248, 0.09)',
-    emptyHoverClass: 'slot-empty-2',
-    slotNumHover: 'group-hover:text-sky-300/70',
-    cardClass: 'card-team-2',
-    cardFullClass: 'card-team-2-full',
-  },
-  3: {
-    label: 'Lốp',
-    dot: 'bg-amber-400',
-    dotGlow: 'shadow-[0_0_10px_rgba(251,191,36,0.9),0_0_22px_rgba(251,191,36,0.45)]',
-    header: 'bg-gradient-to-r from-amber-500/12 via-amber-500/5 to-transparent border-amber-500/15',
-    divider: 'bg-gradient-to-r from-amber-400/45 via-amber-400/15 to-transparent',
-    accent: 'text-amber-300',
-    badge: 'border-amber-500/25 text-amber-300 bg-amber-500/8',
-    badgeFull: 'border-amber-400/50 text-amber-200 bg-amber-500/20 shadow-[0_0_16px_rgba(245,158,11,0.28)]',
-    tickFilled: 'bg-gradient-to-r from-amber-500 to-amber-400 shadow-[0_0_8px_rgba(245,158,11,0.6)]',
-    spotlight: 'rgba(245, 158, 11, 0.09)',
-    emptyHoverClass: 'slot-empty-3',
-    slotNumHover: 'group-hover:text-amber-300/70',
-    cardClass: 'card-team-3',
-    cardFullClass: 'card-team-3',
-  },
-} as const;
 
 const AnimatedCount: React.FC<{ value: number }> = ({ value }) => (
   <span className="relative inline-flex h-3.5 min-w-[0.55rem] items-center justify-center overflow-hidden tabular-nums">
@@ -288,8 +374,8 @@ const AnimatedCount: React.FC<{ value: number }> = ({ value }) => (
 );
 
 const TeamPanel: React.FC<TeamPanelProps> = ({
-  teamNumber, slots, raid, profile, isAdmin, isScreenshotMode = false, slotFontSize, noelMode = false,
-  draggedSlotId, dragOverSlotId, canDrag, onDragStart, onDragOver, onDragEnd, onDrop,
+  teamNumber, slots, raid, profile, isAdmin, isScreenshotMode = false, slotFontSize, theme = 'default',
+  draggedSlotId, dragOverSlotId, canDrag, onDragStart, onDragOver, onDragEnd, onDrop, onTouchStart,
   onRegister, onUnregister, onAdminUpdate, onAdminClear, onRemoveReserveTeam,
 }) => {
   const styles = TEAM_STYLES[teamNumber];
@@ -337,8 +423,9 @@ const TeamPanel: React.FC<TeamPanelProps> = ({
         />
       )}
 
-      {/* Frosted snow cap along top border in Noel mode */}
-      {noelMode && <div className="noel-snow-cap" aria-hidden="true" />}
+      {/* Seasonal top trim */}
+      {theme === 'noel' && <div className="noel-snow-cap" aria-hidden="true" />}
+      {theme !== 'default' && theme !== 'noel' && <div className="tet-gold-cap" aria-hidden="true" />}
 
       {/* One-shot full-team light sweep */}
       {sweepKey > 0 && <div key={sweepKey} className="sweep-once pointer-events-none absolute inset-0 z-10" />}
@@ -358,13 +445,13 @@ const TeamPanel: React.FC<TeamPanelProps> = ({
               Dự bị
             </span>
           )}
-          {noelMode && (
-            teamNumber === 1 ? (
-              <span className="text-xs select-none leading-none drop-shadow-[0_0_6px_rgba(251,191,36,0.45)]" aria-hidden="true">🎄</span>
-            ) : teamNumber === 2 ? (
+          {theme !== 'default' && (
+            theme === 'noel' && teamNumber === 2 ? (
               <Snowflake size={12} className="text-sky-200/75 animate-spin-slow" aria-hidden="true" />
             ) : (
-              <span className="text-xs select-none leading-none" aria-hidden="true">🎁</span>
+              <span className="text-xs select-none leading-none" aria-hidden="true">
+                {THEME_MAP[theme].teamIcons[teamNumber - 1]}
+              </span>
             )
           )}
         </div>
@@ -447,6 +534,7 @@ const TeamPanel: React.FC<TeamPanelProps> = ({
             onDragOver={onDragOver}
             onDragEnd={onDragEnd}
             onDrop={onDrop}
+            onTouchStart={onTouchStart}
           />
         ))}
       </div>
@@ -477,11 +565,12 @@ interface SlotRowProps {
   onDragOver: (e: React.DragEvent, slotId: string) => void;
   onDragEnd: () => void;
   onDrop: (e: React.DragEvent, targetSlotId: string) => void;
+  onTouchStart: (slotId: string) => void;
 }
 
 const SlotRow: React.FC<SlotRowProps> = ({
   slot, index, teamNumber, raid, profile, isAdmin, isScreenshotMode = false, slotFontSize = 1.125, isReserve = false,
-  draggedSlotId, dragOverSlotId, canDrag, onDragStart, onDragOver, onDragEnd, onDrop,
+  draggedSlotId, dragOverSlotId, canDrag, onDragStart, onDragOver, onDragEnd, onDrop, onTouchStart,
   onRegister, onUnregister, onAdminUpdate, onAdminClear,
 }) => {
   const styles = TEAM_STYLES[teamNumber];
@@ -629,11 +718,13 @@ const SlotRow: React.FC<SlotRowProps> = ({
 
   return (
     <motion.div
+      data-slot-id={slot.id}
       draggable={canDrag && !isEmpty}
       onDragStart={(e) => onDragStart(e as unknown as React.DragEvent, slot.id)}
       onDragOver={(e) => onDragOver(e as unknown as React.DragEvent, slot.id)}
       onDragEnd={onDragEnd}
       onDrop={(e) => onDrop(e as unknown as React.DragEvent, slot.id)}
+      onTouchStart={() => { if (canDrag && !isEmpty) onTouchStart(slot.id); }}
       title={canDrag && !isEmpty ? 'Kéo thả để đổi vị trí' : undefined}
       initial={{ opacity: 0, x: -10, filter: 'blur(3px)' }}
       animate={

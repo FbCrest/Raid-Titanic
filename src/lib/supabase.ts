@@ -80,6 +80,10 @@ export type RaidSettingsDB = {
   title: string;
   description: string;
   banner_url: string | null;
+  date_time_font_size?: number | null;
+  desc_font_size?: number | null;
+  slot_font_size?: number | null;
+  theme?: 'default' | 'noel' | 'tet' | 'valentine' | 'trungthu' | 'halloween' | 'quockhanh' | null;
   updated_at: string;
   updated_by: string | null;
 };

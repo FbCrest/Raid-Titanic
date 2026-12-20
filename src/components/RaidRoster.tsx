@@ -4,6 +4,7 @@ import { Users, X } from 'lucide-react';
 import { Member, RaidSettings } from '../types';
 import { ClassSelector } from './ClassSelector';
 import { getClassById } from '../data/classes';
+import { TEAM_STYLES } from '../data/teamStyles';
 
 interface RaidRosterProps {
   members: Member[];
@@ -29,27 +30,6 @@ interface TeamCardProps {
   onClearMember: (id: number) => void;
 }
 
-const TEAM_STYLES = {
-  1: {
-    accent: 'text-rose-300',
-    badge: 'glass text-rose-300 border-rose-500/25',
-    header: 'bg-gradient-to-r from-rose-500/10 via-rose-500/5 to-transparent border-b border-rose-500/12',
-    dot: 'bg-rose-400',
-    dotShadow: 'shadow-[0_0_10px_theme(colors.rose.400),0_0_22px_theme(colors.rose.400/50)]',
-    progressBg: 'bg-gradient-to-r from-rose-500 to-rose-400',
-    cardClass: 'card-team-1',
-  },
-  2: {
-    accent: 'text-sky-300',
-    badge: 'glass text-sky-300 border-sky-500/25',
-    header: 'bg-gradient-to-r from-sky-500/10 via-sky-500/5 to-transparent border-b border-sky-500/12',
-    dot: 'bg-sky-400',
-    dotShadow: 'shadow-[0_0_10px_theme(colors.sky.400),0_0_22px_theme(colors.sky.400/50)]',
-    progressBg: 'bg-gradient-to-r from-sky-500 to-sky-400',
-    cardClass: 'card-team-2',
-  },
-} as const;
-
 const TeamCard: React.FC<TeamCardProps> = ({
   teamNumber, members, draggedMemberId, dragOverMemberId, isScreenshotMode,
   onDragStart, onDragOver, onDragEnd, onDrop, onTouchStart, onTouchEnd,
@@ -68,23 +48,23 @@ const TeamCard: React.FC<TeamCardProps> = ({
       className={`card-soft shimmer-card overflow-hidden rounded-2xl ${styles.cardClass}`}
     >
       {/* Header */}
-      <div className={`flex items-center justify-between px-4 py-3 md:px-5 md:py-3.5 ${styles.header}`}>
+      <div className={`flex items-center justify-between px-4 py-3 md:px-5 md:py-3.5 border-b ${styles.header}`}>
         <div className="flex items-center gap-2.5">
           <div className="relative flex items-center justify-center">
-            <div className={`h-2.5 w-2.5 rounded-full ${styles.dot} ${styles.dotShadow}`} />
+            <div className={`h-2.5 w-2.5 rounded-full ${styles.dot} ${styles.dotGlow}`} />
             {filledCount === members.length && (
               <div className={`absolute h-2.5 w-2.5 rounded-full ${styles.dot} animate-ping-subtle opacity-60`} />
             )}
           </div>
-          <span className={`text-sm font-bold tracking-wide ${styles.accent}`}>Đội {teamNumber}</span>
+          <span className={`text-sm font-bold tracking-wide ${styles.accent}`}>{styles.label}</span>
         </div>
         <div className="flex items-center gap-2.5">
           <div className="hidden sm:flex items-center gap-2">
             <div className="progress-bar w-20">
-              <div className={`progress-bar-fill ${styles.progressBg}`} style={{ width: `${fillPct}%` }} />
+              <div className={`progress-bar-fill ${styles.tickFilled}`} style={{ width: `${fillPct}%` }} />
             </div>
           </div>
-          <div className={`flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${styles.badge}`}>
+          <div className={`flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold glass ${styles.badge}`}>
             <Users size={9} />
             <span>{filledCount}/{members.length}</span>
           </div>

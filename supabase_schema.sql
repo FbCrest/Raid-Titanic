@@ -237,7 +237,7 @@ end $$;
 -- ── 8. RAID SETTINGS (banner/title/description dùng chung) ──
 create table if not exists public.raid_settings (
   id         integer primary key default 1 check (id = 1), -- chỉ 1 row
-  title      text not null default '🚢Tàu Titanic『镇海潮生』',
+  title      text not null default '🪷 Tây Thiên Không Độ『西天不渡』',
   description text not null default 'Yêu cầu đồng đội có mặt đúng giờ, vào Discord để hoạt động nhóm được tốt hơn!',
   banner_url text default null,
   updated_at timestamptz default now(),
@@ -251,6 +251,15 @@ insert into public.raid_settings (id) values (1) on conflict (id) do nothing;
 alter table public.raid_settings add column if not exists date_time_font_size numeric default 0;
 alter table public.raid_settings add column if not exists desc_font_size      numeric default 0;
 alter table public.raid_settings add column if not exists slot_font_size      numeric default 0;
+-- Migration: đổi tên mặc định cũ (Titanic) sang Tây Thiên Không Độ
+update public.raid_settings
+set title = '🪷 Tây Thiên Không Độ『西天不渡』'
+where id = 1 and title like '%Titanic%';
+
+-- Migration: theme mùa lễ đồng bộ toàn guild
+alter table public.raid_settings add column if not exists theme text not null default 'default';
+alter table public.raid_settings drop constraint if exists raid_settings_theme_check;
+alter table public.raid_settings add constraint raid_settings_theme_check check (theme in ('default', 'noel', 'tet', 'valentine', 'trungthu', 'halloween', 'quockhanh'));
 
 alter table public.raid_settings enable row level security;
 

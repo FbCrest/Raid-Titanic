@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ChevronDown, Check } from 'lucide-react';
-import { CLASS_OPTIONS, ClassOption } from '../data/classes';
+import { CLASS_OPTIONS } from '../data/classes';
 
 interface ClassDropdownProps {
   value: string; // classId hoặc ''

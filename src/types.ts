@@ -17,6 +17,15 @@ export interface ClassOption {
   description: string;
 }
 
+export type SiteTheme =
+  | 'default'
+  | 'noel'
+  | 'tet'
+  | 'valentine'
+  | 'trungthu'
+  | 'halloween'
+  | 'quockhanh';
+
 export interface RaidSettings {
   title: string;
   dateTime: string;
@@ -25,4 +34,5 @@ export interface RaidSettings {
   dateTimeFontSize?: number; // extra rem added to base size for date/time line (default 0)
   descFontSize?: number;     // extra rem added to base size for description line (default 0)
   slotFontSize?: number;     // extra rem added to base size for slot member names (default 0)
+  theme?: SiteTheme;         // global seasonal theme synced via Supabase
 }

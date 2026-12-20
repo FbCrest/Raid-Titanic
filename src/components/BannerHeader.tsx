@@ -4,8 +4,16 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Edit2, Upload, RotateCcw, Check, FileText, Settings } from 'lucide-react';
 import { RaidSettings } from '../types';
 import { DateTimePicker } from './DateTimePicker';
+import { THEME_MAP, normalizeTheme } from '../data/themes';
 
 const DEFAULT_BANNER = '/bg.gif';
+
+/** Split optional 『...』 suffix so Chinese subtitle can use an elegant serif gradient */
+function splitTitleParts(raw: string): { main: string; bracket: string | null } {
+  const m = raw.match(/^(.*?)\s*(『[^』]+』)\s*$/);
+  if (!m) return { main: raw, bracket: null };
+  return { main: m[1], bracket: m[2] };
+}
 
 interface BannerHeaderProps {
   settings: RaidSettings;
@@ -25,44 +33,40 @@ export const BannerHeader: React.FC<BannerHeaderProps> = ({ settings, onUpdateSe
 
   const dateTimeFontDelta = settings.dateTimeFontSize ?? 0;
   const descFontDelta = settings.descFontSize ?? 0;
+  const siteTheme = normalizeTheme(settings.theme);
+  const themeMeta = THEME_MAP[siteTheme];
+  const titleParts = splitTitleParts(settings.title);
 
   // Close popover when clicking outside — dùng setTimeout để tránh race với click event
   useEffect(() => {
-    console.log('[FontSettings] useEffect, showFontSettings:', showFontSettings);
     if (!showFontSettings) return;
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as Node;
       const insideBtn = fontBtnRef.current?.contains(target);
       const insidePopover = popoverRef.current?.contains(target);
-      console.log('[FontSettings] click — insideBtn:', insideBtn, 'insidePopover:', insidePopover, 'popoverRef:', popoverRef.current);
       if (!insideBtn && !insidePopover) {
-        console.log('[FontSettings] closing');
         setShowFontSettings(false);
       }
     };
     const timer = setTimeout(() => {
-      console.log('[FontSettings] adding click listener');
       document.addEventListener('click', handleClickOutside);
     }, 0);
     return () => {
-      console.log('[FontSettings] cleanup');
       clearTimeout(timer);
       document.removeEventListener('click', handleClickOutside);
     };
   }, [showFontSettings]);
 
   const handleToggleFontSettings = () => {
-    console.log('[FontSettings] button clicked, prev:', showFontSettings);
     setShowFontSettings((prev) => {
-      console.log('[FontSettings] setting to:', !prev);
       if (!prev && fontBtnRef.current) {
         const rect = fontBtnRef.current.getBoundingClientRect();
-        const popoverWidth = 224; // w-56 = 14rem = 224px
+        const popoverWidth = 224;
         setPopoverPos({
           top: rect.bottom + 8,
-          right: window.innerWidth - rect.left - rect.width / 2 - popoverWidth / 2,
+          right: Math.max(12, window.innerWidth - rect.right),
         });
-        console.log('[FontSettings] pos:', { top: rect.bottom + 8, right: window.innerWidth - rect.left - rect.width / 2 - popoverWidth / 2 });
+        void popoverWidth;
       }
       return !prev;
     });
@@ -168,38 +172,39 @@ export const BannerHeader: React.FC<BannerHeaderProps> = ({ settings, onUpdateSe
   // Inline style cho glass effect — dùng inline thay vì CSS class để đảm bảo
   // backdrop-filter hoạt động trên Vercel/production (CSS class bị block bởi stacking context)
   const glassStyle: React.CSSProperties = {
-    background: 'rgb(5 7 14 / 0.15)',
+    background: 'rgb(8 10 20 / 0.42)',
     backdropFilter: 'blur(20px) saturate(180%)',
     WebkitBackdropFilter: 'blur(20px) saturate(180%)',
-    border: '1px solid rgb(255 255 255 / 0.12)',
+    border: '1px solid rgb(255 255 255 / 0.14)',
+    boxShadow: '0 8px 28px rgb(0 0 0 / 0.28), inset 0 1px 0 rgb(255 255 255 / 0.08)',
   };
 
   return (
     <div id="raid-banner-header" className="relative w-full">
       {/* Banner Controls — nằm ngoài overflow-hidden để backdrop-filter hoạt động */}
       {!isScreenshotMode && !readOnly && (
-        <div className="absolute top-4 right-4 z-20 flex gap-2">
+        <div className="absolute top-3.5 right-3.5 z-20 flex gap-2">
           {/* Font Size Settings */}
           <div className="relative">
             <button
               ref={fontBtnRef}
               onClick={handleToggleFontSettings}
-              className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-200 transition cursor-pointer ${showFontSettings ? 'ring-1 ring-indigo-400/40' : ''}`}
+              className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-white/10 hover:text-white cursor-pointer ${showFontSettings ? 'ring-1 ring-indigo-400/50' : ''}`}
               style={glassStyle}
             >
               <Settings size={13} />
-              <span>Cỡ chữ</span>
+              <span className="hidden sm:inline">Cỡ chữ</span>
             </button>
           </div>
 
           <button
             id="btn-upload-banner"
             onClick={() => fileInputRef.current?.click()}
-            className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-200 transition cursor-pointer"
+            className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-white/10 hover:text-white cursor-pointer"
             style={glassStyle}
           >
             <Upload size={13} />
-            <span>Thay ảnh</span>
+            <span className="hidden sm:inline">Thay ảnh</span>
           </button>
           {settings.bannerUrl && (
             <button
@@ -237,13 +242,35 @@ export const BannerHeader: React.FC<BannerHeaderProps> = ({ settings, onUpdateSe
           src={currentBanner}
           alt="Raid Banner"
           referrerPolicy="no-referrer"
-          className="h-full w-full object-cover object-center transition-all duration-700 brightness-[0.5] saturate-[0.8]"
+          className="h-full w-full object-cover object-center transition-all duration-700 brightness-[0.58] saturate-[0.95]"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#080a10]/90 via-[#080a10]/30 to-[#080a10]/10" />
-        <div className="absolute inset-0 bg-gradient-to-r from-indigo-950/30 via-transparent to-violet-950/25" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#080a10]/90 via-[#080a10]/32 to-[#080a10]/18" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#080a10]/45 via-transparent to-[#080a10]/45" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(8,10,16,0.35)_0%,transparent_72%)]" />
         {/* Bottom vignette */}
-        <div className="absolute bottom-0 left-0 right-0 h-24 bg-gradient-to-t from-[#080a10]/60 to-transparent" />
+        <div className="absolute bottom-0 left-0 right-0 h-24 bg-gradient-to-t from-[#080a10]/70 to-transparent" />
       </div>
+
+      {/* Glowing top & bottom accent lines */}
+      <div
+        className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] z-10"
+        style={{ background: 'linear-gradient(90deg, transparent, rgba(251,191,36,0.45) 28%, rgba(244,114,182,0.42) 52%, rgba(129,140,248,0.45) 75%, transparent)' }}
+      />
+      <div
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-px z-10"
+        style={{ background: 'linear-gradient(90deg, transparent, rgba(129,140,248,0.32), transparent)' }}
+      />
+
+      {/* Subtle seasonal corner badge inside banner */}
+      {siteTheme !== 'default' && !isScreenshotMode && (
+        <div
+          className="pointer-events-none absolute top-3.5 left-3.5 z-10 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold text-white/90"
+          style={glassStyle}
+        >
+          <span className="text-xs leading-none">{themeMeta.emoji}</span>
+          <span className="tracking-wide">{themeMeta.label}</span>
+        </div>
+      )}
 
       {/* Main Content */}
       <div className={`relative z-10 flex flex-col items-center px-6 md:px-10 text-center transition-all duration-300 ${
@@ -290,12 +317,28 @@ export const BannerHeader: React.FC<BannerHeaderProps> = ({ settings, onUpdateSe
                 setTempTitle(settings.title);
                 setIsEditingTitle(true);
               } : undefined}
-              className={`group relative inline-flex items-center justify-center gap-2 font-semibold text-white select-none drop-shadow-md cursor-edit ${
-                isScreenshotMode ? 'pointer-events-none text-xl md:text-3xl' : 'text-2xl md:text-4xl hover:opacity-90'
+              className={`group relative inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 font-extrabold text-white select-none cursor-edit tracking-tight ${
+                isScreenshotMode ? 'pointer-events-none text-xl md:text-3xl' : 'text-2xl md:text-4xl hover:opacity-95'
               }`}
+              style={{ textShadow: '0 2px 24px rgba(0,0,0,0.8), 0 0 12px rgba(251,191,36,0.18)' }}
               title={isScreenshotMode ? undefined : "Click để chỉnh sửa tiêu đề"}
             >
-              <span>{settings.title}</span>
+              <span>{titleParts.main}</span>
+              {titleParts.bracket && (
+                <span
+                  className="font-bold"
+                  style={{
+                    fontFamily: "'Noto Serif SC', serif",
+                    background: 'linear-gradient(90deg, #fde68a 0%, #f9a8d4 50%, #c4b5fd 100%)',
+                    WebkitBackgroundClip: 'text',
+                    WebkitTextFillColor: 'transparent',
+                    backgroundClip: 'text',
+                    filter: 'drop-shadow(0 2px 14px rgba(251,191,36,0.28))',
+                  }}
+                >
+                  {titleParts.bracket}
+                </span>
+              )}
               {!isScreenshotMode && !readOnly && (
                 <span className="rounded-lg border border-white/20 bg-white/15 p-1 opacity-0 backdrop-blur-sm transition duration-200 group-hover:opacity-100">
                   <Edit2 size={12} className="text-white/80" />
@@ -415,10 +458,10 @@ export const BannerHeader: React.FC<BannerHeaderProps> = ({ settings, onUpdateSe
               style={{
                 top: popoverPos.top,
                 right: popoverPos.right,
-                background: 'rgb(8 10 20 / 0.38)',
-                backdropFilter: 'blur(20px) saturate(180%)',
-                WebkitBackdropFilter: 'blur(20px) saturate(180%)',
-                border: '1px solid rgb(255 255 255 / 0.12)',
+                background: 'rgb(11 15 28 / 0.92)',
+                backdropFilter: 'blur(24px) saturate(180%)',
+                WebkitBackdropFilter: 'blur(24px) saturate(180%)',
+                border: '1px solid rgb(255 255 255 / 0.14)',
               }}
             >
               <p className="mb-3 text-xs font-semibold text-white/60 uppercase tracking-wider">Cỡ chữ</p>
