@@ -43,7 +43,7 @@ export type RaidSlot = {
   id: string;
   raid_id: string;
   slot_order: number;
-  team_group: 1 | 2;
+  team_group: 1 | 2 | 3;
   member_name: string;
   class_id: string;
   registered_by: string | null;

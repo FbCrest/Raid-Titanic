@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { Shield, LogOut, Camera, X, Plus, ChevronLeft, ChevronRight, ChevronDown, CalendarDays, Bell, Users, Pencil, Clock } from 'lucide-react';
+import { Shield, LogOut, Camera, X, Plus, ChevronLeft, ChevronRight, ChevronDown, CalendarDays, Bell, Users, Pencil, Clock, Snowflake } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
@@ -13,6 +13,7 @@ import { RaidList } from './raid/RaidList';
 import { CreateRaidModal } from './raid/CreateRaidModal';
 import { ProfileModal } from './ProfileModal';
 import { DateTimePicker } from './DateTimePicker';
+import { NoelDecor } from './NoelDecor';
 import { RaidSettings } from '../types';
 import { Raid } from '../lib/supabase';
 
@@ -188,6 +189,7 @@ export const OnlineApp: React.FC = () => {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [isScreenshotMode, setIsScreenshotMode] = useState(false);
+  const [noelMode, setNoelMode] = useState(true);
   const [settings, setSettings] = useState<RaidSettings>(DEFAULT_SETTINGS);
 
   // ── Load settings từ DB + realtime ──
@@ -287,11 +289,14 @@ export const OnlineApp: React.FC = () => {
     }`}>
       {/* Ambient background */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute -top-40 left-1/4 h-[500px] w-[500px] rounded-full bg-indigo-600/10 animate-soft-float" style={{ filter: 'blur(80px)' }} />
-        <div className="absolute top-1/3 -right-24 h-[400px] w-[400px] rounded-full bg-violet-600/8" style={{ animationDelay: '2.5s', filter: 'blur(70px)' }} />
+        <div className={`absolute -top-40 left-1/4 h-[500px] w-[500px] rounded-full animate-soft-float transition-colors duration-700 ${noelMode ? 'bg-rose-600/8' : 'bg-indigo-600/10'}`} style={{ filter: 'blur(80px)' }} />
+        <div className={`absolute top-1/3 -right-24 h-[400px] w-[400px] rounded-full transition-colors duration-700 ${noelMode ? 'bg-emerald-500/7' : 'bg-violet-600/8'}`} style={{ animationDelay: '2.5s', filter: 'blur(70px)' }} />
         <div className="absolute bottom-10 left-1/3 h-[350px] w-[350px] rounded-full bg-cyan-600/7" style={{ animationDelay: '5s', filter: 'blur(90px)' }} />
         <div className="absolute inset-0 opacity-[0.018]" style={{ backgroundImage: `linear-gradient(rgb(129 140 248) 1px, transparent 1px), linear-gradient(90deg, rgb(129 140 248) 1px, transparent 1px)`, backgroundSize: '60px 60px' }} />
       </div>
+
+      {/* Noel snowfall & twinkling fairy lights (ẩn khi chụp ảnh) */}
+      <NoelDecor enabled={noelMode && !isScreenshotMode} />
 
       {/* Screenshot exit */}
       <AnimatePresence>
@@ -306,7 +311,7 @@ export const OnlineApp: React.FC = () => {
         )}
       </AnimatePresence>
 
-      <div className={`relative z-10 mx-auto max-w-4xl px-4 sm:px-6 flex flex-col ${isScreenshotMode ? 'gap-2' : 'gap-3 md:gap-4'}`}>
+      <div className={`relative z-10 mx-auto max-w-6xl px-4 sm:px-6 flex flex-col ${isScreenshotMode ? 'gap-2' : 'gap-3 md:gap-4'}`}>
 
         {/* Header */}
         {!isScreenshotMode && (
@@ -324,6 +329,21 @@ export const OnlineApp: React.FC = () => {
               <h1 className="text-base font-bold text-slate-100">🚢Tàu Titanic『镇海潮生』</h1>
             </div>
             <div className="flex items-center gap-2">
+              {/* Toggle hiệu ứng Noel */}
+              <motion.button
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.94 }}
+                type="button"
+                onClick={() => setNoelMode((v) => !v)}
+                title={noelMode ? 'Tắt không khí Noel' : 'Bật không khí Noel'}
+                className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all ${
+                  noelMode
+                    ? 'bg-sky-500/15 border-sky-400/30 text-sky-200 shadow-[0_0_14px_rgba(56,189,248,0.22)]'
+                    : 'bg-white/[0.04] border-white/[0.07] text-slate-500 hover:text-slate-300'
+                }`}
+              >
+                <Snowflake size={14} className={noelMode ? 'animate-spin-slow' : ''} />
+              </motion.button>
               {/* World Clock */}
               <WorldClock />
               <motion.button
@@ -443,7 +463,7 @@ export const OnlineApp: React.FC = () => {
           <AnimatePresence mode="sync">
             {selectedRaid ? (
               <motion.div key={selectedRaid.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
-                <RaidView raid={selectedRaid} isScreenshotMode={isScreenshotMode} settings={settings} />
+                <RaidView raid={selectedRaid} isScreenshotMode={isScreenshotMode} settings={settings} noelMode={noelMode} />
               </motion.div>
             ) : (
               <motion.div key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }}

@@ -108,13 +108,38 @@ const MemberCard: React.FC<{
   );
 };
 
+// Module-level cache + single in-flight promise so Supabase is fetched ONCE on app load
+// and all 12 slot modals share the exact same preloaded list (zero shrink/expand flicker).
+let cachedMembers: Profile[] | null = null;
+let membersPromise: Promise<Profile[]> | null = null;
+
+function loadMembersOnce(force = false): Promise<Profile[]> {
+  if (!force && cachedMembers) return Promise.resolve(cachedMembers);
+  if (!force && membersPromise) return membersPromise;
+  membersPromise = (async () => {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('*')
+      .in('role', ['member', 'admin', 'superadmin'])
+      .order('display_name');
+    membersPromise = null;
+    if (!error && data) {
+      cachedMembers = data;
+      return data;
+    }
+    return cachedMembers ?? [];
+  })();
+  return membersPromise;
+}
+
 export const ClassModal: React.FC<ClassModalProps> = ({
   isOpen, onClose, onSelectClass, selectedClassId, onQuickFill,
 }) => {
   const { profile, isAdmin, isSuperAdmin } = useAuth();
-  const [members, setMembers] = useState<Profile[]>([]);
+  const [members, setMembers] = useState<Profile[]>(() => cachedMembers ?? []);
   const [search, setSearch] = useState('');
   const [tab, setTab] = useState<'class' | 'quick'>('quick');
+  const hasQuickFill = Boolean(onQuickFill);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -127,21 +152,33 @@ export const ClassModal: React.FC<ClassModalProps> = ({
     };
   }, [isOpen, onClose]);
 
-  // Load members list for admin — fetch sớm, không đợi modal mở
+  // Preload members list silently in the background as soon as admin opens the page
   useEffect(() => {
-    if (!onQuickFill || !(isAdmin || isSuperAdmin)) return;
-    supabase.from('profiles')
-      .select('*')
-      .in('role', ['member', 'admin', 'superadmin'])
-      .order('display_name')
-      .then(({ data }) => setMembers(data ?? []));
-  }, [isAdmin, isSuperAdmin, onQuickFill]);
+    if (!(isAdmin || isSuperAdmin)) return;
+    let cancelled = false;
+    loadMembersOnce().then((data) => {
+      if (!cancelled && data.length > 0) setMembers(data);
+    });
+    return () => { cancelled = true; };
+  }, [isAdmin, isSuperAdmin]);
 
-  // Reset tab khi mở
+  // When modal opens, sync from cache immediately without wiping the UI
   useEffect(() => {
-    if (isOpen && onQuickFill) { setTab('quick'); setSearch(''); setTabChanged(false); }
+    if (!isOpen || !hasQuickFill || !(isAdmin || isSuperAdmin)) return;
+    if (cachedMembers) {
+      setMembers(cachedMembers);
+    } else {
+      loadMembersOnce().then((data) => {
+        if (data.length > 0) setMembers(data);
+      });
+    }
+  }, [isOpen, hasQuickFill, isAdmin, isSuperAdmin]);
+
+  // Reset tab khi mở modal
+  useEffect(() => {
+    if (isOpen && hasQuickFill) { setTab('quick'); setSearch(''); setTabChanged(false); }
     else if (isOpen) { setTab('class'); setTabChanged(false); }
-  }, [isOpen, onQuickFill]);
+  }, [isOpen, hasQuickFill]);
 
   const handleSelect = (classId: string) => {
     onSelectClass(classId);

@@ -76,13 +76,17 @@ create table if not exists public.raid_slots (
   id            uuid    primary key default gen_random_uuid(),
   raid_id       uuid    not null references public.raids(id) on delete cascade,
   slot_order    integer not null,
-  team_group    integer not null check (team_group in (1, 2)),
+  team_group    integer not null check (team_group in (1, 2, 3)),
   member_name   text    default '',
   class_id      text    default '',
   registered_by uuid    references public.profiles(id) on delete set null,
   updated_at    timestamptz default now()
 );
 alter table public.raid_slots enable row level security;
+
+-- Cho phép team_group = 3 (đội dự bị "Lốp") nếu bảng đã tạo trước đó
+alter table public.raid_slots drop constraint if exists raid_slots_team_group_check;
+alter table public.raid_slots add constraint raid_slots_team_group_check check (team_group in (1, 2, 3));
 
 drop policy if exists "slots_select"        on public.raid_slots;
 drop policy if exists "slots_update_member" on public.raid_slots;

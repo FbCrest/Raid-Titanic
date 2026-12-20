@@ -35,21 +35,31 @@ export const ClassSelector: React.FC<ClassSelectorProps> = ({ selectedClassId, o
         data-tip={selectedClass?.name ?? 'Slot trống'}
       >
         {empty ? (
-          <>
+          <div className="relative flex items-center justify-center w-[26px] h-[26px] md:w-[30px] md:h-[30px]">
             <span
-              className="md:hidden flex items-center justify-center"
-              style={{ width: 26, height: 26, color: 'rgba(255,255,255,0.25)', fontSize: 22, fontWeight: 800, lineHeight: 1, fontFamily: 'sans-serif' }}
+              className={`absolute inset-0 flex items-center justify-center transition-all duration-200 ${
+                disabled ? '' : 'group-hover:opacity-0 group-hover:scale-75 group-hover:rotate-45'
+              }`}
+              style={{ color: 'rgba(255,255,255,0.28)', fontSize: 22, fontWeight: 800, lineHeight: 1, fontFamily: 'sans-serif' }}
             >?</span>
-            <span
-              className="hidden md:flex items-center justify-center"
-              style={{ width: 30, height: 30, color: 'rgba(255,255,255,0.25)', fontSize: 24, fontWeight: 800, lineHeight: 1, fontFamily: 'sans-serif' }}
-            >?</span>
-          </>
+            {!disabled && (
+              <span
+                className="absolute inset-0 flex items-center justify-center opacity-0 scale-50 transition-all duration-200 group-hover:opacity-100 group-hover:scale-105 text-white/90"
+                style={{ fontSize: 24, fontWeight: 700, lineHeight: 1, fontFamily: 'sans-serif' }}
+              >+</span>
+            )}
+          </div>
         ) : (
-          <>
+          <motion.div
+            key={selectedClassId}
+            initial={{ scale: 0.65, opacity: 0, rotate: -10 }}
+            animate={{ scale: 1, opacity: 1, rotate: 0 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 22 }}
+            className="flex items-center justify-center"
+          >
             <ClassIcon name={selectedClass?.iconName || 'HelpCircle'} size={26} className="md:hidden" />
             <ClassIcon name={selectedClass?.iconName || 'HelpCircle'} size={30} className="hidden md:block" />
-          </>
+          </motion.div>
         )}
       </motion.button>
 

@@ -102,5 +102,87 @@ export function useRaidSlots(raidId: string | null) {
     return result;
   };
 
-  return { slots, loading, registerSlot, unregisterSlot, adminUpdateSlot, adminClearSlot, refetch: fetchSlots };
+  /** Thêm đủ 6 slot cho đội dự bị ("Lốp", team_group = 3) */
+  const addReserveTeam = async (targetCount = 6) => {
+    if (!raidId) return { data: null, error: new Error('Missing raidId') };
+    const existingCount = slots.filter((s) => s.team_group === 3).length;
+    const toAdd = targetCount - existingCount;
+    if (toAdd <= 0) return { data: [], error: null };
+
+    const startOrder = Math.max(12, ...slots.map((s) => s.slot_order)) + 1;
+    const rows = Array.from({ length: toAdd }, (_, i) => ({
+      raid_id: raidId,
+      slot_order: startOrder + i,
+      team_group: 3 as const,
+      member_name: '',
+      class_id: '',
+      registered_by: null,
+    }));
+
+    const result = await supabase
+      .from('raid_slots')
+      .insert(rows)
+      .select();
+    if (!result.error && result.data) {
+      setSlots((prev) => [...prev, ...(result.data as RaidSlot[])]);
+    }
+    return result;
+  };
+
+  /** Xóa toàn bộ đội dự bị "Lốp" (trở về 2 bảng) */
+  const deleteReserveTeam = async () => {
+    if (!raidId) return { error: new Error('Missing raidId') };
+    setSlots((prev) => prev.filter((s) => s.team_group !== 3));
+    const result = await supabase
+      .from('raid_slots')
+      .delete()
+      .eq('raid_id', raidId)
+      .eq('team_group', 3);
+    if (result.error) fetchSlots();
+    return result;
+  };
+
+  /** Admin hoán đổi vị trí 2 slot (kể cả khác đội: Đội 1 ↔ Đội 2 ↔ Lốp) */
+  const swapSlots = async (sourceId: string, targetId: string) => {
+    if (sourceId === targetId) return;
+    const source = slots.find((s) => s.id === sourceId);
+    const target = slots.find((s) => s.id === targetId);
+    if (!source || !target) return;
+
+    const nextSource = {
+      member_name: target.member_name,
+      class_id: target.class_id,
+      registered_by: target.registered_by,
+    };
+    const nextTarget = {
+      member_name: source.member_name,
+      class_id: source.class_id,
+      registered_by: source.registered_by,
+    };
+
+    // Optimistic update
+    setSlots((prev) =>
+      prev.map((s) => {
+        if (s.id === sourceId) return { ...s, ...nextSource };
+        if (s.id === targetId) return { ...s, ...nextTarget };
+        return s;
+      })
+    );
+
+    const [resA, resB] = await Promise.all([
+      supabase.from('raid_slots').update(nextSource).eq('id', sourceId),
+      supabase.from('raid_slots').update(nextTarget).eq('id', targetId),
+    ]);
+
+    if (resA.error || resB.error) {
+      fetchSlots();
+    }
+  };
+
+  return {
+    slots, loading,
+    registerSlot, unregisterSlot, adminUpdateSlot, adminClearSlot,
+    addReserveTeam, deleteReserveTeam, swapSlots,
+    refetch: fetchSlots,
+  };
 }

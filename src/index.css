@@ -186,25 +186,186 @@ body {
 
 /* Team card variants */
 .card-team-1 {
-  border-top: 1px solid rgb(244 63 94 / 0.2);
+  position: relative;
+  border-top: 1px solid rgb(244 63 94 / 0.28);
+  box-shadow:
+    0 0 0 1px rgb(244 63 94 / 0.06),
+    0 8px 32px rgb(0 0 0 / 0.45),
+    inset 0 1px 0 rgb(244 63 94 / 0.14);
 }
 .card-team-1:hover {
-  border-color: rgb(244 63 94 / 0.22);
+  border-color: rgb(244 63 94 / 0.28);
   box-shadow:
-    0 0 0 1px rgb(244 63 94 / 0.08),
-    0 8px 40px rgb(0 0 0 / 0.45),
-    0 0 30px rgb(244 63 94 / 0.06);
+    0 0 0 1px rgb(244 63 94 / 0.12),
+    0 12px 44px rgb(0 0 0 / 0.5),
+    0 0 36px rgb(244 63 94 / 0.08);
+}
+.card-team-1-full {
+  border-color: rgb(244 63 94 / 0.36);
+  box-shadow:
+    0 0 0 1px rgb(244 63 94 / 0.18),
+    0 12px 48px rgb(0 0 0 / 0.5),
+    0 0 40px rgb(244 63 94 / 0.14);
 }
 
 .card-team-2 {
-  border-top: 1px solid rgb(56 189 248 / 0.2);
+  position: relative;
+  border-top: 1px solid rgb(56 189 248 / 0.28);
+  box-shadow:
+    0 0 0 1px rgb(56 189 248 / 0.06),
+    0 8px 32px rgb(0 0 0 / 0.45),
+    inset 0 1px 0 rgb(56 189 248 / 0.14);
 }
 .card-team-2:hover {
-  border-color: rgb(56 189 248 / 0.22);
+  border-color: rgb(56 189 248 / 0.28);
   box-shadow:
-    0 0 0 1px rgb(56 189 248 / 0.08),
-    0 8px 40px rgb(0 0 0 / 0.45),
-    0 0 30px rgb(56 189 248 / 0.06);
+    0 0 0 1px rgb(56 189 248 / 0.12),
+    0 12px 44px rgb(0 0 0 / 0.5),
+    0 0 36px rgb(56 189 248 / 0.08);
+}
+.card-team-2-full {
+  border-color: rgb(56 189 248 / 0.36);
+  box-shadow:
+    0 0 0 1px rgb(56 189 248 / 0.18),
+    0 12px 48px rgb(0 0 0 / 0.5),
+    0 0 40px rgb(56 189 248 / 0.14);
+}
+
+.card-team-3 {
+  position: relative;
+  border-top: 1px solid rgb(245 158 11 / 0.28);
+  box-shadow:
+    0 0 0 1px rgb(245 158 11 / 0.06),
+    0 8px 32px rgb(0 0 0 / 0.45),
+    inset 0 1px 0 rgb(245 158 11 / 0.14);
+}
+.card-team-3:hover {
+  border-color: rgb(245 158 11 / 0.28);
+  box-shadow:
+    0 0 0 1px rgb(245 158 11 / 0.12),
+    0 12px 44px rgb(0 0 0 / 0.5),
+    0 0 36px rgb(245 158 11 / 0.08);
+}
+
+.slot-empty-3:hover {
+  border-color: rgb(245 158 11 / 0.42) !important;
+  background-color: rgb(245 158 11 / 0.065) !important;
+  box-shadow: 0 0 0 1px rgb(245 158 11 / 0.12), 0 0 22px rgb(245 158 11 / 0.10), inset 0 0 18px rgb(245 158 11 / 0.04) !important;
+}
+
+/* ── Team interactive spotlight & empty slot hover ── */
+.team-spotlight {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  z-index: 0;
+}
+
+.card-soft:hover .team-spotlight {
+  opacity: 1;
+}
+
+.slot-empty {
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.slot-empty-1:hover {
+  border-color: rgb(244 63 94 / 0.42) !important;
+  background-color: rgb(244 63 94 / 0.065) !important;
+  box-shadow: 0 0 0 1px rgb(244 63 94 / 0.12), 0 0 22px rgb(244 63 94 / 0.10), inset 0 0 18px rgb(244 63 94 / 0.04) !important;
+}
+
+.slot-empty-2:hover {
+  border-color: rgb(56 189 248 / 0.42) !important;
+  background-color: rgb(56 189 248 / 0.065) !important;
+  box-shadow: 0 0 0 1px rgb(56 189 248 / 0.12), 0 0 22px rgb(56 189 248 / 0.10), inset 0 0 18px rgb(56 189 248 / 0.04) !important;
+}
+
+/* ── One-shot light sweep (slot fill & full team) ── */
+@keyframes slot-sweep {
+  0%   { transform: translateX(-120%) skewX(-18deg); opacity: 0; }
+  20%  { opacity: 1; }
+  100% { transform: translateX(220%) skewX(-18deg); opacity: 0; }
+}
+
+.sweep-once {
+  position: relative;
+  overflow: hidden;
+}
+
+.sweep-once::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.18), transparent);
+  pointer-events: none;
+  animation: slot-sweep 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  z-index: 2;
+}
+
+/* ── Noel / Winter Atmosphere ── */
+@keyframes snowfall {
+  0% {
+    transform: translate3d(0, -24px, 0);
+    opacity: 0;
+  }
+  10% {
+    opacity: var(--snow-opacity, 0.65);
+  }
+  90% {
+    opacity: var(--snow-opacity, 0.65);
+  }
+  100% {
+    transform: translate3d(var(--snow-drift, 28px), 104vh, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes twinkle-bulb {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+.noel-snowflake {
+  position: fixed;
+  top: -12px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.95) 0%, rgba(224, 242, 254, 0.6) 60%, transparent 100%);
+  box-shadow: 0 0 6px rgba(224, 242, 254, 0.45);
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: snowfall var(--snow-duration, 14s) linear var(--snow-delay, 0s) infinite;
+}
+
+.noel-bulb {
+  animation: twinkle-bulb var(--bulb-duration, 2.8s) ease-in-out var(--bulb-delay, 0s) infinite;
+  transform-origin: center;
+}
+
+/* Subtle frosted snow cap along top of team cards */
+.noel-snow-cap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 10px;
+  pointer-events: none;
+  z-index: 3;
+  background:
+    radial-gradient(28px 8px at 14% 0%, rgba(255, 255, 255, 0.55), transparent 72%),
+    radial-gradient(42px 9px at 40% 0%, rgba(241, 245, 249, 0.5), transparent 72%),
+    radial-gradient(34px 7px at 68% 0%, rgba(224, 242, 254, 0.5), transparent 72%),
+    radial-gradient(30px 8px at 90% 0%, rgba(255, 255, 255, 0.45), transparent 72%);
+  opacity: 0.7;
 }
 
 /* ── Buttons ── */
@@ -464,6 +625,7 @@ textarea,
   opacity: 0;
   transition: opacity 0.2s;
   backdrop-filter: blur(12px);
+  z-index: 60;
 }
 
 .tooltip:hover::after {
