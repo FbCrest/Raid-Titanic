@@ -167,7 +167,7 @@ const WorldClock: React.FC = () => {
 export const OnlineApp: React.FC = () => {
   const { profile, isAdmin, isSuperAdmin, signOut } = useAuth();
   const navigate = useNavigate();
-  const { raids, ensureRecurringRaids, updateRaidStatus, deleteRaid } = useRaids();
+  const { raids, ensureRecurringRaids, updateRaid, updateRaidStatus, deleteRaid } = useRaids();
   const [pendingCount, setPendingCount] = useState(0);
 
   // Fetch pending member count for admin badge
@@ -329,6 +329,28 @@ export const OnlineApp: React.FC = () => {
     const mo = String(m).padStart(2, '0');
     setSettings((prev) => ({ ...prev, dateTime: `${selectedRaid.raid_time} - ${dow} (${dd}/${mo})` }));
   }, [selectedRaid?.id, selectedRaid?.raid_date, selectedRaid?.raid_time]);
+
+  // Lưu ngày & giờ raid từ banner trực tiếp vào bảng `raids` trên Supabase (không mất khi reload)
+  const handleUpdateRaidDateTime = useCallback(async (dateStr: string, timeStr: string, display: string) => {
+    setSettings((prev) => ({ ...prev, dateTime: display }));
+    if (!isAdmin || !selectedRaid) return;
+
+    // Nếu tiêu đề theo mẫu tự động "Raid Thứ ... (dd/mm)" thì đồng bộ lại ngày trong tiêu đề
+    let nextTitle = selectedRaid.title;
+    if (/Raid\s+(Chủ Nhật|Thứ\s+\S+)\s+\(\d{2}\/\d{2}\)/.test(selectedRaid.title)) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, d));
+      const dow = DOW_FULL[dt.getUTCDay()];
+      const dd = String(d).padStart(2, '0');
+      const mo = String(m).padStart(2, '0');
+      nextTitle = selectedRaid.title.replace(
+        /Raid\s+(Chủ Nhật|Thứ\s+\S+)\s+\(\d{2}\/\d{2}\)/,
+        `Raid ${dow} (${dd}/${mo})`
+      );
+    }
+
+    await updateRaid(selectedRaid.id, nextTitle, dateStr, timeStr);
+  }, [isAdmin, selectedRaid, updateRaid]);
 
   const goPrev = () => { if (selectedIndex > 0) setSelectedRaidId(raids[selectedIndex - 1].id); };
   const goNext = () => { if (selectedIndex < raids.length - 1) setSelectedRaidId(raids[selectedIndex + 1].id); };
@@ -610,7 +632,15 @@ export const OnlineApp: React.FC = () => {
 
         {/* Banner */}
         <motion.section id="banner-section" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: 0.08 }}>
-          <BannerHeader settings={settings} onUpdateSettings={handleUpdateSettings} isScreenshotMode={isScreenshotMode} />
+          <BannerHeader
+            settings={settings}
+            onUpdateSettings={handleUpdateSettings}
+            onUpdateDateTime={handleUpdateRaidDateTime}
+            raidDate={selectedRaid?.raid_date}
+            raidTime={selectedRaid?.raid_time}
+            isScreenshotMode={isScreenshotMode}
+            readOnly={!isAdmin}
+          />
         </motion.section>
 
         {/* Raid navigation bar — ẩn khi chụp ảnh */}

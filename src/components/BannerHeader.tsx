@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { Edit2, Upload, RotateCcw, Check, FileText, Settings } from 'lucide-react';
 import { RaidSettings } from '../types';
-import { DateTimePicker } from './DateTimePicker';
+import { DateTimePicker, DateTimeMeta } from './DateTimePicker';
 import { THEME_MAP, normalizeTheme } from '../data/themes';
 
 const DEFAULT_BANNER = '/bg.gif';
@@ -18,11 +18,16 @@ function splitTitleParts(raw: string): { main: string; bracket: string | null } 
 interface BannerHeaderProps {
   settings: RaidSettings;
   onUpdateSettings: (settings: RaidSettings) => void;
+  onUpdateDateTime?: (dateStr: string, timeStr: string, display: string) => void | Promise<void>;
+  raidDate?: string;
+  raidTime?: string;
   isScreenshotMode?: boolean;
   readOnly?: boolean;
 }
 
-export const BannerHeader: React.FC<BannerHeaderProps> = ({ settings, onUpdateSettings, isScreenshotMode = false, readOnly = false }) => {
+export const BannerHeader: React.FC<BannerHeaderProps> = ({
+  settings, onUpdateSettings, onUpdateDateTime, raidDate, raidTime, isScreenshotMode = false, readOnly = false,
+}) => {
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [isEditingDesc, setIsEditingDesc] = useState(false);
   const [dragActive, setDragActive] = useState(false);
@@ -360,7 +365,15 @@ export const BannerHeader: React.FC<BannerHeaderProps> = ({ settings, onUpdateSe
         >
           <DateTimePicker
             value={settings.dateTime}
-            onChange={(display) => onUpdateSettings({ ...settings, dateTime: display })}
+            defaultDate={raidDate}
+            defaultTime={raidTime}
+            onChange={(display: string, meta: DateTimeMeta) => {
+              if (onUpdateDateTime) {
+                onUpdateDateTime(meta.dateStr, meta.timeStr, display);
+              } else {
+                onUpdateSettings({ ...settings, dateTime: display });
+              }
+            }}
             isScreenshotMode={isScreenshotMode || readOnly}
           />
         </div>
